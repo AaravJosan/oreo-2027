@@ -1131,6 +1131,7 @@ function layout(reset=false){
  closing.style.width=(portrait?W:w)+'px';
  drawRoom(plan.floor);
  dog.style.width=56*u+'px';
+ if(!portrait)homeX=round(Math.max(plan.margin||0,Math.min(homeX,bx-w-20)));
  if(reset){x=homeX;y=homeY}
 }
 function place(el,a,b,scale=1,angle=0){
