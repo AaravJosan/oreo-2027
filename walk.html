@@ -2214,7 +2214,7 @@ function layoutRoom(){
  const hintY=short?117:compact?133:tall?F-137:F-70;
  return {tall,short,compact,door,doorH,y,center,row,spots,windowWidth,wx,wy,titleY,hintY,bedX:C+(tall?0:1),bedY:F+(tall?7:-4)}
 }
-function keepsake(i,x,y,scale=1){
+function keepsake(i,x,y,scale=1,borrowed=false){
  p.save();p.translate(round(x),round(y));p.scale(scale,scale);
  if(i<3){
  p.rotate([-.08,0,.085][i]);
@@ -2227,7 +2227,7 @@ function keepsake(i,x,y,scale=1){
  block(-2,-18,4,7,oak);r(-2,-18,1,6,gold)
  }else if(i===3){
  block(-8,-26,16,10,oak);r(-7,-25,14,2,gold);
- for(let d of [-1,1]){
+ for(let d of borrowed?[1]:[-1,1]){
  let a=d*5;
  p.beginPath();p.moveTo(0,-19);p.bezierCurveTo(a*4,19,a*1.9,23,a,19);p.bezierCurveTo(a*.4,13,a*1.1,-10,0,-19);
  for(let w of [5,3]){p.lineWidth=w;p.strokeStyle=w===5?dark:d<0?'#ff765b':emerald;p.stroke()}
@@ -2271,9 +2271,15 @@ const skip=document.querySelector('#skip');
 skip.onclick=()=>{if(scene===Room&&!Room.ready&&age>=2.5){skip.hidden=true;age=8.21}};
 const Room={
  arriving:false,ready:false,pos:0,last:-1,awake:0,
+ // 0 at rest, 1 off to fetch the leash, 2 carrying it to the door, 3 waiting there.
+ lead:0,asked:0,
+ askAgain(){
+ if(!this.ready||activeStep!==null||this.lead)return;
+ this.lead=1;this.asked=0;this.awake=2;this.wag=.8;chatter(330)
+ },
  enter(){
  keys.clear();pointers.clear();sync();skip.hidden=true;
- this.wag=0;season=5;weatherFrame=-1;fit();
+ this.wag=0;this.lead=0;season=5;weatherFrame=-1;fit();
  this.pos=layoutRoom().bedX-16;this.last=-1;this.ready=false;this.awake=this.arriving?0:2;
  visited=true;saveBoard();placeButtons();
  if(!this.arriving)this.show()
@@ -2284,10 +2290,11 @@ const Room={
  },
  press(x,y){
  if(!this.ready)return;
- const {spots,bedY}=layoutRoom(),sy=activeStep===null?bedY+9:F+9;
+ const {spots,bedY,door,y:dy}=layoutRoom(),sy=activeStep===null&&!this.lead?bedY+9:F+9;
  if(abs(x-this.pos)<=23&&y>=sy-40&&y<=sy+4){
   if(activeStep!==null)openNote(activeStep);
-  else{this.awake=2;this.wag=1.35}
+  else if(this.lead===3)restart();
+  else this.askAgain();
   return
  }
   const {tall,compact,wx,wy,bedX}=layoutRoom(),cal=tall?[Math.max(7,wx/2-23),wy+(compact?1:5),compact?38:46,compact?36:48]:[wx-47,wy+4,38,42];
@@ -2295,7 +2302,8 @@ const Room={
   const n=counts.reduce((a,b)=>a+b,0);this.tally=3.5;ring();
   live.value=n?n+(n===1?' small thing done':' small things done'):'Nothing yet. Tap a keepsake to start';return
  }
- if(abs(x-bedX)<48&&abs(y-bedY)<27){this.awake=2;this.wag=1.35;chatter(330);return}
+ if(abs(x-bedX)<48&&abs(y-bedY)<27){this.askAgain();return}
+ if(this.lead===3&&x>door-4&&y>dy&&y<F+12&&!spots.some(([a,b,w,h])=>abs(x-a)<w/2&&abs(y-b)<h/2)){restart();return}
  let best=Infinity,id=-1;
  spots.forEach(([a,b,w,h],i)=>{
   const dx=abs(x-a),dy=abs(y-b);
@@ -2322,7 +2330,8 @@ const Room={
  let [x,v]=spots[j],k=ease((step-j-.36)/.54);
  if(!k)continue;
  let from=clamp(x,29,W-30);
- keepsake(j,mix(from,x,k),mix(F-14,v,k)-10*sin(PI*k),.49+.51*k);
+ if(this.ready&&!touched&&!this.lead){p.globalAlpha=reduce.matches?.7:.55+.45*sin(time*2.1-j*.9);glow(x,j===4?v-4:v,spots[j][3]*.5+(j===5?26:20),'#ffd98a5c');p.globalAlpha=1}
+ keepsake(j,mix(from,x,k),mix(F-14,v,k)-10*sin(PI*k),.49+.51*k,j===3&&this.ready&&this.lead>1);
  if(this.ready&&activeStep===mapHope[j]&&j!==5){
  let b=v-spots[j][3]/2-5;
  for(let n=0;n<5;n++)r(x-4+n,b+n,9-n*2,1,gold)
@@ -2351,16 +2360,31 @@ const Room={
  if(abs(dest-bedX)<44)dest=bedX+(dest>bedX?55:-55);
  sy=F+9
  }
+ if(activeStep!==null)this.lead=0;
+ if(this.lead){dest=this.lead===1?spots[3][0]-12:tall?W-25:door-15;sy=F+9}
  let diff=dest-this.pos;this.pos+=clamp(diff,-dt*142,dt*142);
  if(reduce.matches)this.pos=dest;
- dog(this.pos,sy,abs(diff)>2?'walk':activeStep!==null||this.awake>0?'sit':'nap',time*19,diff>0)
+ const moving=abs(diff)>2,mouth=dog(this.pos,sy,moving?'walk':this.lead||activeStep!==null||this.awake>0?'sit':'nap',time*19,this.lead>1||diff>0);
+ if(this.lead>1){
+ const [a,b]=mouth;
+ if(moving){for(let [c,n] of [[dark,4],['#ff765b',2]]){line(a-n/2+1,b,a-n/2-1,b+9,c,n);line(a-n/2+1,b,a-n/2+4,b+7,c,n)}block(a+3,b+7,3,3,gold)}
+ else{line(a,b,a+6,F+5,dark,3);line(a,b,a+6,F+5,'#ff765b',2);disc(a+4,F+7,8,4,dark);disc(a+4,F+7,7,3,'#ff765b');disc(a+4,F+7,5,2,'#845057');r(a-4,F+5,3,3,gold)}
+ }
+ if(this.lead&&!moving){
+ if(this.lead===1){this.lead=2;ring()}
+ else if(this.lead===2){this.lead=3;this.wag=2.4;live.value='same time tomorrow? Tap Oreo to walk again.'}
+ }
+ if(this.lead===3)this.asked=Math.min(1,this.asked+dt*1.8)
  }
  if(t>7.05){
  p.globalAlpha=ease((t-7.05)/.7);
  ink('i saved you a spot. — Oreo',short?C-38:center,titleY,short?11:portrait?13:16,cream,short?120:portrait?W-16:184);
+ if(this.lead===3){p.globalAlpha=ease(this.asked);ink('same time tomorrow?',tall?C-42:center,hintY,tall?12:15,gold,tall?88:150)}
  const total=counts.reduce((a,b)=>a+b,0);this.tally=Math.max(0,(this.tally||0)-dt);
- if(this.tally)ink(total?total+(total===1?' small thing done':' small things done'):tall?'no paws yet':'no paws yet. tap a keepsake',tall?C-38:center,hintY,portrait?11:12,gold,tall?92:150);
+ if(this.lead);
+ else if(this.tally)ink(total?total+(total===1?' small thing done':' small things done'):tall?'no paws yet':'no paws yet. tap a keepsake',tall?C-38:center,hintY,portrait?11:12,gold,tall?92:150);
  else if(!touched)ink('tap anything',tall?C-38:center,hintY,portrait?11:12,gold);
+ else if(activeStep===null)ink('tap Oreo',tall?C-38:center,hintY,portrait?11:12,gold);
  p.globalAlpha=1
  }
  if(!this.ready)fade(1-age*4)
@@ -2410,7 +2434,7 @@ stepForm.onsubmit=e=>{
 };
 done.onclick=()=>{
  if(activeStep!==null&&activeStep!==viewed)return;
- audioStart();activeStep=null;counts[viewed]++;saveBoard();board.close();placeButtons();ring();Room.awake=1;
+ audioStart();activeStep=null;counts[viewed]++;saveBoard();board.close();placeButtons();ring();Room.awake=1;Room.askAgain();
  live.value=counts[viewed]+' done'
 };
 $('#close').onclick=()=>board.close();
@@ -2441,7 +2465,7 @@ $('#custom').onclick=()=>{
 };
 $('#cancel').onclick=()=>editor.close();
 function updateBoard(){
- saveBoard();editor.close();placeButtons();Room.awake=2;
+ saveBoard();editor.close();placeButtons();Room.awake=2;Room.lead=0;
  live.value='Board saved. Walk again to see these hopes.'
 }
 swap.onclick=()=>{saveBoard();restore(!custom);updateBoard()};
