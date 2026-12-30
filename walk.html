@@ -1612,12 +1612,14 @@ function hillside(rest){
  }
 }
 const LetGo={
- rest:0,grip:0,leaving:false,lead:new Lead(),
+ rest:0,grip:0,tried:0,told:false,leaving:false,lead:new Lead(),
  enter(){live.value=''},
  frame(dt){
  let h=this;
  if(held&&!h.leaving){
- h.rest=0;h.grip+=dt;
+ // A quick tap only pauses the rest. Holding on starts it over, but
+ // nobody should be stuck up here, so after a while it only pauses.
+ h.grip+=dt;h.tried+=dt;if(h.grip>.25&&h.tried<8)h.rest=0;
  if(h.grip>.27&&h.grip-dt<=.27)note(1400,240,.78,.14,'noise')
  }else{h.rest+=dt;h.grip=0}
  if(h.rest>=4&&!h.leaving){h.leaving=true;live.value=notes[1][0]}
@@ -1661,7 +1663,7 @@ const LetGo={
  let q=ease((h.grip-.4)/.15);
  say('oreo. i have stuff to do.',x,F-90,q,134);p.globalAlpha=1
  }
- if(h.grip>1.75){overlay={str:'let go',owner:scene,plain:true};if(h.grip-dt<=1.75)assist.textContent=live.value='let go'}
+ if(h.grip>1.75||h.tried>2.4&&t<1){overlay={str:'let go',owner:scene,plain:true};if(!h.told){h.told=true;assist.textContent=live.value='let go'}}
  if(t>=4){
  p.globalAlpha=ease((t-4)/.25);hopeLine(1,F-126);p.globalAlpha=1
  }
@@ -2379,9 +2381,9 @@ const Room={
  if(t>7.05){
  p.globalAlpha=ease((t-7.05)/.7);
  ink('i saved you a spot. — Oreo',short?C-38:center,titleY,short?11:portrait?13:16,cream,short?120:portrait?W-16:184);
- if(this.lead===3){p.globalAlpha=ease(this.asked);ink('same time tomorrow?',tall?C-42:center,hintY,tall?12:15,gold,tall?88:150)}
+ if(this.lead===3&&!((this.tally||0)>dt)){p.globalAlpha=ease(this.asked);ink('same time tomorrow?',tall?C-42:center,hintY,tall?12:15,gold,tall?88:150)}
  const total=counts.reduce((a,b)=>a+b,0);this.tally=Math.max(0,(this.tally||0)-dt);
- if(this.lead);
+ if(this.lead&&!this.tally);
  else if(this.tally)ink(total?total+(total===1?' small thing done':' small things done'):tall?'no paws yet':'no paws yet. tap a keepsake',tall?C-38:center,hintY,portrait?11:12,gold,tall?92:150);
  else if(!touched)ink('tap anything',tall?C-38:center,hintY,portrait?11:12,gold);
  else if(activeStep===null)ink('tap Oreo',tall?C-38:center,hintY,portrait?11:12,gold);
@@ -2456,9 +2458,10 @@ const fields=Array.from({length:5},(_,i)=>{
  $('#rows').append(pair);return inputs
 });
 $('#custom').onclick=()=>{
- let previous=read(personalKey)?.notes;
+ const saved=read(personalKey);let previous=saved?.notes;
  if(!valid(previous)||previous.length!==5)previous=null;
  fields.forEach((row,i)=>row.forEach((f,j)=>f.value=previous?.[i]?.[j]||''));
+ if(previous)fields.forEach((row,i)=>{if(typeof saved.actions?.[i]==='string'&&saved.actions[i].trim())row[1].value=saved.actions[i]});
  swap.hidden=!valid(previous);swap.textContent=custom?'Back to the original notes':'Resume my saved notes';
  $('#error').textContent='';form.style.backgroundImage=textures[0] ||= texture(0);
  editor.showModal();editor.scrollTop=0
@@ -2477,13 +2480,13 @@ form.onsubmit=e=>{
  // A hope without a step gets a gentle one. An empty row keeps the original.
  let rows=typed.map(([hope,step],i)=>hope?[hope,step||'Do one small thing for this']:[originals[i][0],step||originals[i][1]]);
  if(!valid(rows)){$('#error').textContent='That one is too long to fit.';return}
- // Keep the steps and paw prints of every hope that didn't change.
+ // A hope that reads the same keeps its paw prints, even with a new step.
  saveBoard();const boards=[{notes,actions,counts,activeStep},read(personalKey)];
- const kept=rows.map((row,i)=>boards.find(b=>row[0]===b?.notes?.[i]?.[0]&&row[1]===b.notes[i][1]&&
-  typeof b.actions?.[i]==='string'&&b.actions[i].trim()&&b.actions[i].length<=36&&
-  Number.isSafeInteger(b.counts?.[i])&&b.counts[i]>=0));
+ const kept=rows.map((row,i)=>boards.filter(b=>row[0]===b?.notes?.[i]?.[0]&&Number.isSafeInteger(b.counts?.[i])&&b.counts[i]>=0)
+  .sort((a,b)=>b.counts[i]-a.counts[i])[0]);
+ const step=i=>{const old=kept[i]?.actions?.[i];return !typed[i][1]&&typeof old==='string'&&old.trim()&&old.length<=36?old:rows[i][1]};
  const waiting=boards.map(b=>b?.activeStep).find((n,k)=>Number.isInteger(n)&&kept[n]===boards[k]);
- custom=true;notes=rows;actions=rows.map((row,i)=>kept[i]?kept[i].actions[i]:row[1]);counts=rows.map((row,i)=>kept[i]?kept[i].counts[i]:0);
+ custom=true;actions=rows.map((_,i)=>step(i));notes=rows.map((row,i)=>[row[0],actions[i]]);counts=rows.map((_,i)=>kept[i]?kept[i].counts[i]:0);
  activeStep=waiting??null;
  updateBoard()
 };
