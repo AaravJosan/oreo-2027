@@ -30,7 +30,7 @@ h2{font:36px Ink;margin:0}
 .where{display:block;font:500 12px system-ui;color:#6c4a4f;margin-top:4px}
 #viewer{background:#fff8e8;padding:24px 6px 22px;background-size:100% 100%;background-color:transparent}
 #large,#follow{padding:0 7%}
-#large span{display:block;font:clamp(25px,4vw,34px)/1.1 Ink;margin:11px 0}
+#large span{display:block;text-wrap:balance;font:clamp(25px,4vw,34px)/1.1 Ink;margin:11px 0}
 #large .action{font-size:clamp(23px,3vw,29px);color:#285487}
 .count{font:20px Ink;color:#773341}
 #nextStep{margin:10px 0 7px;border-top:1px dashed #bb8d7d;padding-top:10px}
@@ -472,11 +472,11 @@ function outside(now){
 }
 
 const originals = [
- ["Stay close with my college friends, even after we graduate", "Text one friend I miss"],
- ["Feel good in my own head and my own body", "Take Oreo out, no phone"],
- ["A job I'm excited to wake up for, or a funded master's", "Send one application this week"],
- ["Fall for someone who feels like home", "Say yes to one plan this week"],
- ["Make something people genuinely love using", "Make one small thing better today"]
+ ["All of us squeezed on one couch, even after graduation", "Text one friend I miss"],
+ ["Watch more sunsets with Oreo, and leave my phone alone", "Take Oreo out, no phone"],
+ ["Get the job or the funded master's, and call home first", "Send one application this week"],
+ ["Fall for someone Oreo likes as much as I do", "Say yes to one plan this week"],
+ ["See a stranger smile at something I made", "Make one small thing better today"]
 ];
 const cache=new Map();
 function read(k){
@@ -2477,12 +2477,14 @@ form.onsubmit=e=>{
  // A hope without a step gets a gentle one. An empty row keeps the original.
  let rows=typed.map(([hope,step],i)=>hope?[hope,step||'Do one small thing for this']:[originals[i][0],step||originals[i][1]]);
  if(!valid(rows)){$('#error').textContent='That one is too long to fit.';return}
- saveBoard();let prior=read(personalKey);
- let same=rows.map((row,i)=>row.every((v,j)=>v===prior?.notes?.[i]?.[j])&&
-  typeof prior?.actions?.[i]==='string'&&prior.actions[i].trim()&&prior.actions[i].length<=36&&
-  Number.isSafeInteger(prior?.counts?.[i])&&prior.counts[i]>=0);
- custom=true;notes=rows;actions=rows.map((row,i)=>same[i]?prior.actions[i]:row[1]);counts=rows.map((row,i)=>same[i]?prior.counts[i]:0);
- activeStep=Number.isInteger(prior?.activeStep)&&same[prior.activeStep]?prior.activeStep:null;
+ // Keep the steps and paw prints of every hope that didn't change.
+ saveBoard();const boards=[{notes,actions,counts,activeStep},read(personalKey)];
+ const kept=rows.map((row,i)=>boards.find(b=>row[0]===b?.notes?.[i]?.[0]&&row[1]===b.notes[i][1]&&
+  typeof b.actions?.[i]==='string'&&b.actions[i].trim()&&b.actions[i].length<=36&&
+  Number.isSafeInteger(b.counts?.[i])&&b.counts[i]>=0));
+ const waiting=boards.map(b=>b?.activeStep).find((n,k)=>Number.isInteger(n)&&kept[n]===boards[k]);
+ custom=true;notes=rows;actions=rows.map((row,i)=>kept[i]?kept[i].actions[i]:row[1]);counts=rows.map((row,i)=>kept[i]?kept[i].counts[i]:0);
+ activeStep=waiting??null;
  updateBoard()
 };
 // A separate print canvas. Keep the preview, share file and download byte-identical.
